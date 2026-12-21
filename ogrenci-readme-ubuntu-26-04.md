@@ -561,20 +561,43 @@ curl -I http://api.akcakent.com/up
 
 ## 15. HTTPS/SSL kurulumu
 
-DNS kayıtları EC2'yi göstermeden Certbot çalıştırmayın.
+DNS kayıtları EC2'yi göstermeden Certbot çalıştırmayın. Cloudflare kullanılıyorsa sertifika alınırken `akcakent.com`, `www` ve `api` kayıtlarını geçici olarak **DNS only** (gri bulut) yapın. EC2'de IPv6 yapılandırılmadıysa bu alan adlarına ait `AAAA` kayıtlarını kaldırın.
+
+DNS kontrolü:
+
+```bash
+sudo apt install -y dnsutils
+dig +short akcakent.com A
+dig +short www.akcakent.com A
+dig +short www.akcakent.com AAAA
+dig +short api.akcakent.com A
+```
+
+`A` sorguları EC2 Elastic IP adresini göstermelidir. EC2'de IPv6 yoksa `AAAA` sorgusu boş dönmelidir.
 
 ```bash
 sudo apt install -y certbot python3-certbot-nginx
+```
 
-sudo certbot --nginx \
-  -d akcakent.com \
-  -d www.akcakent.com
+Domain adında ters bölü kullanmadan frontend sertifikasını alın:
 
-sudo certbot --nginx \
-  -d api.akcakent.com
+```bash
+sudo certbot --nginx -d akcakent.com -d www.akcakent.com
+```
 
+API sertifikası:
+
+```bash
+sudo certbot --nginx -d api.akcakent.com
+```
+
+Otomatik yenileme testi:
+
+```bash
 sudo certbot renew --dry-run
 ```
+
+Sertifika alındıktan sonra Cloudflare proxy yeniden açılabilir. Cloudflare SSL/TLS modu **Full (strict)** olmalıdır.
 
 HTTPS kontrolü:
 
@@ -725,10 +748,195 @@ curl -I https://akcakent.com
 curl -I https://api.akcakent.com/up
 ```
 
+## 21. Ubuntu 26.04 / PHP 8.5 sorun giderme
+
+### `Unable to locate package php8.3-fpm`
+
+Ubuntu 26.04 varsayılan olarak PHP 8.5 kullanır. `php8.3-*` paketlerini kurmaya çalışmayın. Doğru kurulum:
+
+```bash
+sudo apt update
+sudo apt install -y nginx git unzip curl mysql-client php-fpm php-cli php-common php-mysql php-curl php-mbstring php-xml php-bcmath php-zip php-intl
+```
+
+Kontrol:
+
+```bash
+php -v
+sudo systemctl enable --now php8.5-fpm
+sudo systemctl status php8.5-fpm --no-pager
+ls -la /run/php/
+```
+
+Beklenen socket:
+
+```text
+/run/php/php8.5-fpm.sock
+```
+
+### Certbot `522` veya `unauthorized` hatası
+
+`522`, Cloudflare'ın EC2 origin sunucusuna ulaşamadığını gösterir. Şu sırayı uygulayın:
+
+1. Cloudflare DNS kayıtlarını geçici olarak **DNS only** yapın.
+2. `A` kayıtlarının EC2 Elastic IP adresini gösterdiğini doğrulayın.
+3. EC2'de IPv6 yoksa ilgili `AAAA` kayıtlarını kaldırın.
+4. EC2 Security Group üzerinde `80` ve `443` portlarını açın.
+5. Nginx'in port 80 üzerinde çalıştığını kontrol edin.
+
+```bash
+sudo nginx -t
+sudo systemctl restart nginx
+sudo ss -lntp | grep -E ':80|:443'
+curl -I -H "Host: akcakent.com" http://127.0.0.1
+curl -I -H "Host: www.akcakent.com" http://127.0.0.1
+```
+
+Certbot komutunda `www\.akcakent.com` yazmayın. Doğru komut:
+
+```bash
+sudo certbot --nginx -d akcakent.com -d www.akcakent.com
+```
+
+### Öğrenci kaydında `Failed to fetch` ve API `502 Bad Gateway`
+
+Tarayıcıdaki `Failed to fetch`, çoğunlukla API'nin `502` dönmesinin veya tarayıcının CORS nedeniyle cevabı okuyamamasının sonucudur. Önce PHP-FPM ve Nginx arasındaki bağlantıyı kontrol edin.
+
+PHP-FPM durumu:
+
+```bash
+sudo systemctl status php8.5-fpm --no-pager
+sudo systemctl enable --now php8.5-fpm
+ls -la /run/php/
+```
+
+Nginx'in kullandığı socket:
+
+```bash
+sudo grep -R "fastcgi_pass" /etc/nginx/sites-enabled/
+```
+
+Ubuntu 26.04 için şu değer kullanılmalıdır:
+
+```nginx
+fastcgi_pass unix:/run/php/php8.5-fpm.sock;
+```
+
+`php8.3-fpm.sock` görünüyorsa API yapılandırmasını düzeltin:
+
+```bash
+sudo nano /etc/nginx/sites-available/api.akcakent.com
+```
+
+Doğru PHP bölümü:
+
+```nginx
+location ~ ^/index\.php(/|$) {
+    fastcgi_pass unix:/run/php/php8.5-fpm.sock;
+    fastcgi_param SCRIPT_FILENAME $realpath_root$fastcgi_script_name;
+    include fastcgi_params;
+    fastcgi_hide_header X-Powered-By;
+}
+```
+
+Yapılandırmayı kontrol edip servisleri yenileyin:
+
+```bash
+sudo nginx -t
+sudo systemctl restart php8.5-fpm
+sudo systemctl reload nginx
+```
+
+Önce Cloudflare'ı atlayarak Laravel health endpoint'ini test edin:
+
+```bash
+curl -i -H "Host: api.akcakent.com" http://127.0.0.1/up
+```
+
+Beklenen cevap `200 OK` olmalıdır. Ardından dış alan adını test edin:
+
+```bash
+curl -i https://api.akcakent.com/up
+```
+
+`/up` isteği hâlâ `502` dönüyorsa Nginx logunu inceleyin:
+
+```bash
+sudo tail -n 100 /var/log/nginx/error.log
+```
+
+`connect() to unix:/run/php/php8.3-fpm.sock failed` görülürse socket hâlâ yanlıştır. `Permission denied while connecting to upstream` görülürse kullanıcı ve socket izinlerini kontrol edin:
+
+```bash
+ls -la /run/php/php8.5-fpm.sock
+grep "^user" /etc/nginx/nginx.conf
+grep -E "^(user|group|listen.owner|listen.group|listen.mode)" /etc/php/8.5/fpm/pool.d/www.conf
+```
+
+Beklenen PHP-FPM değerleri:
+
+```ini
+user = www-data
+group = www-data
+listen.owner = www-data
+listen.group = www-data
+listen.mode = 0660
+```
+
+`/up` çalışıyor fakat öğrenci kaydı başarısız oluyorsa PHP bağlantısı düzelmiştir; Laravel/RDS kontrol edilmelidir:
+
+```bash
+cd /var/www/akcakent/backend
+php artisan optimize:clear
+php artisan migrate:status
+php artisan config:cache
+sudo systemctl restart php8.5-fpm
+sudo tail -n 100 storage/logs/laravel.log
+```
+
+Canlı kayıt testi:
+
+```bash
+curl -i -X POST https://api.akcakent.com/api/v1/students \
+  -H "Accept: application/json" \
+  -H "Content-Type: application/json" \
+  -H "Origin: https://akcakent.com" \
+  -d '{
+    "first_name": "Test",
+    "last_name": "Ogrenci",
+    "email": "test-ogrenci@example.com",
+    "phone": "05550000000"
+  }'
+```
+
+Beklenen sonuç `201 Created` durum kodudur.
+
+### Frontend eski API adresini kullanıyorsa
+
+```bash
+cd /var/www/akcakent/frontend
+nano .env.production
+```
+
+Doğru değer:
+
+```dotenv
+NEXT_PUBLIC_API_URL=https://api.akcakent.com/api/v1
+```
+
+`NEXT_PUBLIC_` değerleri build sırasında yazıldığı için değişiklikten sonra yeniden build alın:
+
+```bash
+npm run build
+sudo systemctl restart akcakent-frontend
+```
+
 ## Öğrenci teslim kontrol listesi
 
 - [ ] `akcakent.com` HTTPS ile açılıyor.
 - [ ] `api.akcakent.com/up` başarılı cevap veriyor.
+- [ ] Nginx API ayarında `/run/php/php8.5-fpm.sock` kullanılıyor.
+- [ ] `php8.5-fpm` servisi çalışıyor.
 - [ ] Öğrenci kayıt formu hata vermeden tamamlanıyor.
 - [ ] Kayıt RDS `students` tablosunda görünüyor.
 - [ ] EC2 Security Group yalnızca `22`, `80` ve `443` portlarını açıyor.
