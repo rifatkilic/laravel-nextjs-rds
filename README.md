@@ -1,4 +1,4 @@
-# Lab 4 — Akçakent Haber Frontend Demo
+# Laravel Next.js RDS — Akçakent Haber Frontend Demo
 
 Öğrenciler için hazırlanmış, responsive Next.js haber portalı arayüz demosu.
 
@@ -30,8 +30,8 @@ npm --version
 Projeyi klonlayın:
 
 ```bash
-git clone https://github.com/rifatkilic/lab-4.git
-cd lab-4
+git clone https://github.com/rifatkilic/laravel-nextjs-rds.git
+cd laravel-nextjs-rds
 ```
 
 Bağımlılıkları kurun:
