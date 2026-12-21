@@ -1,16 +1,21 @@
 # dependencies
-/node_modules
+node_modules/
 
 # Next.js build output
-/.next
+.next/
 /out
 
 # production
 /build
 
 # local environment files
-.env*
+.env
+.env.*
 !.env.example
+
+# PHP / Laravel
+vendor/
+backend/database/database.sqlite
 
 # logs and editor files
 npm-debug.log*
