@@ -1,4 +1,4 @@
-# Laravel + Next.js + RDS — Akçakent
+# Öğrenci README — Ubuntu 26.04 — Laravel + Next.js + RDS
 
 Akçakent öğrenci kayıt uygulaması iki ayrı alan adıyla çalışır:
 
@@ -146,7 +146,7 @@ Accept: application/json
 
 # Laboratuvar Notu: EC2 Üzerinde Yayına Alma
 
-Bu bölüm Ubuntu 24.04 çalışan tek bir EC2 sunucusu için hazırlanmıştır.
+Bu bölüm Ubuntu 26.04 çalışan tek bir EC2 sunucusu için hazırlanmıştır. Ubuntu 26.04 varsayılan olarak PHP 8.5 kullandığı için paketler sürümsüz `php-*` adlarıyla kurulacaktır.
 
 Yayın mimarisi:
 
@@ -236,18 +236,15 @@ sudo timedatectl set-timezone Europe/Istanbul
 Nginx, PHP ve MySQL istemcisini kurun:
 
 ```bash
-sudo apt install -y \
-  nginx git unzip curl mysql-client \
-  php8.3-fpm php8.3-cli php8.3-mysql \
-  php8.3-curl php8.3-mbstring php8.3-xml \
-  php8.3-bcmath php8.3-zip php8.3-intl
+sudo apt install -y nginx git unzip curl mysql-client php-fpm php-cli php-common php-mysql php-curl php-mbstring php-xml php-bcmath php-zip php-intl
 ```
 
 Kontrol edin:
 
 ```bash
 php -v
-sudo systemctl status php8.3-fpm --no-pager
+sudo systemctl enable --now php8.5-fpm
+sudo systemctl status php8.5-fpm --no-pager
 sudo systemctl status nginx --no-pager
 ```
 
@@ -515,7 +512,7 @@ server {
     }
 
     location ~ ^/index\.php(/|$) {
-        fastcgi_pass unix:/run/php/php8.3-fpm.sock;
+        fastcgi_pass unix:/run/php/php8.5-fpm.sock;
         fastcgi_param SCRIPT_FILENAME $realpath_root$fastcgi_script_name;
         include fastcgi_params;
         fastcgi_hide_header X-Powered-By;
@@ -537,7 +534,7 @@ PHP socket adını kontrol etmek için:
 ls -la /run/php/
 ```
 
-Socket adı farklıysa Nginx yapılandırmasındaki `php8.3-fpm.sock` değerini değiştirin.
+Ubuntu 26.04'te beklenen socket `php8.5-fpm.sock` dosyasıdır. `ls -la /run/php/` çıktısı farklıysa Nginx yapılandırmasını gerçek socket adına göre değiştirin.
 
 ## 14. Nginx sitelerini etkinleştirme
 
@@ -672,14 +669,14 @@ sudo tail -f /var/log/nginx/error.log
 PHP-FPM logları:
 
 ```bash
-sudo journalctl -u php8.3-fpm -f
+sudo journalctl -u php8.5-fpm -f
 ```
 
 Servis durumları:
 
 ```bash
 sudo systemctl status nginx --no-pager
-sudo systemctl status php8.3-fpm --no-pager
+sudo systemctl status php8.5-fpm --no-pager
 sudo systemctl status akcakent-frontend --no-pager
 ```
 
@@ -708,7 +705,7 @@ php artisan config:cache
 php artisan route:cache
 php artisan view:cache
 
-sudo systemctl reload php8.3-fpm
+sudo systemctl reload php8.5-fpm
 ```
 
 Frontend güncellemesi:
