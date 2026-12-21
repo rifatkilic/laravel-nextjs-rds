@@ -19,7 +19,7 @@ backend/    Laravel API, Student modeli ve migration
 
 - Node.js 20+
 - npm 10+
-- PHP 8.3+
+- PHP 8.5 (Ubuntu 26.04 varsayılan sürümü)
 - Composer 2+
 - MySQL 8 veya AWS RDS MySQL
 
