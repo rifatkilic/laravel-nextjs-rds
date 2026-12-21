@@ -30,7 +30,7 @@ npm --version
 Projeyi klonlayın:
 
 ```bash
-git clone https://github.com/GITHUB_KULLANICI_ADI/lab-4.git
+git clone https://github.com/rifatkilic/lab-4.git
 cd lab-4
 ```
 
